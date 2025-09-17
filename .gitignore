@@ -1,0 +1,33 @@
+node_modules/
+
+# Python cache files
+__pycache__/
+*.pyc
+*.pyo
+*.pyd
+.Python
+*.so
+
+# Credentials and sensitive files
+*.pickle
+token.pickle
+fast_apis/app/utils/token.pickle
+*.json
+fast_apis/app/utils/raj_creds.json
+
+# Environment files
+.env
+.env.local
+.env.development.local
+.env.test.local
+.env.production.local
+
+# IDE files
+.vscode/
+.idea/
+*.swp
+*.swo
+
+# OS files
+.DS_Store
+Thumbs.db

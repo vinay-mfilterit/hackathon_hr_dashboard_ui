@@ -1,0 +1,938 @@
+================================================================================
+                    EMPLOYEE MANAGEMENT - API SPECIFICATION
+================================================================================
+
+OVERVIEW:
+- Employee CRUD operations
+- Search and filtering capabilities
+- Assignment tracking (surveys, events, jobs)
+- Profile management
+- Department and role management
+
+================================================================================
+1. DATABASE SCHEMA FOR EMPLOYEES
+================================================================================
+
+-- Employees Table (Enhanced from Users table)
+CREATE TABLE employees (
+    id SERIAL PRIMARY KEY,
+    first_name VARCHAR(100) NOT NULL,
+    last_name VARCHAR(100) NOT NULL,
+    email VARCHAR(255) UNIQUE NOT NULL,
+    phone VARCHAR(50),
+    department VARCHAR(100) NOT NULL,
+    role VARCHAR(100) NOT NULL,
+    status VARCHAR(20) DEFAULT 'active' CHECK (status IN ('active', 'inactive', 'on_leave')),
+    join_date DATE NOT NULL,
+    location VARCHAR(255),
+    manager VARCHAR(255),
+    bio TEXT,
+    avatar_url TEXT,
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+);
+
+-- Employee Assignments Table (for tracking surveys, events, jobs)
+CREATE TABLE employee_assignments (
+    id SERIAL PRIMARY KEY,
+    employee_id INTEGER REFERENCES employees(id) ON DELETE CASCADE,
+    assignment_type VARCHAR(50) NOT NULL CHECK (assignment_type IN ('survey', 'event', 'job')),
+    assignment_id INTEGER NOT NULL,
+    assigned_by INTEGER REFERENCES employees(id),
+    assigned_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    status VARCHAR(50) DEFAULT 'assigned',
+    notes TEXT
+);
+
+-- Indexes for Performance
+CREATE INDEX idx_employees_department ON employees(department);
+CREATE INDEX idx_employees_role ON employees(role);
+CREATE INDEX idx_employees_status ON employees(status);
+CREATE INDEX idx_employees_email ON employees(email);
+CREATE INDEX idx_employee_assignments_employee_id ON employee_assignments(employee_id);
+CREATE INDEX idx_employee_assignments_type ON employee_assignments(assignment_type);
+
+================================================================================
+2. API ENDPOINTS
+================================================================================
+
+2.1 GET ALL EMPLOYEES
+GET /api/employees?page=1&limit=10&department=Engineering&role=Developer&status=active&search=john
+Headers: Authorization: Bearer {token}
+
+Query Parameters:
+- page: Page number (default: 1)
+- limit: Items per page (default: 10)
+- department: Filter by department
+- role: Filter by role
+- status: Filter by status (active, inactive, on_leave)
+- search: Search by name or email
+
+Response:
+{
+  "success": true,
+  "data": [
+    {
+      "id": 1,
+      "firstName": "John",
+      "lastName": "Doe",
+      "email": "john.doe@company.com",
+      "phone": "+1 (555) 123-4567",
+      "department": "Engineering",
+      "role": "Senior Developer",
+      "status": "active",
+      "joinDate": "2022-01-15",
+      "location": "San Francisco, CA",
+      "manager": "Jane Smith",
+      "avatarUrl": "https://example.com/avatars/john_doe.jpg",
+      "assignedSurveys": 3,
+      "assignedEvents": 2,
+      "assignedJobs": 1,
+      "createdAt": "2022-01-15T00:00:00Z",
+      "updatedAt": "2023-11-15T00:00:00Z"
+    }
+  ],
+  "pagination": {
+    "page": 1,
+    "limit": 10,
+    "total": 25,
+    "totalPages": 3
+  }
+}
+
+2.2 GET EMPLOYEE BY ID
+GET /api/employees/:id
+Headers: Authorization: Bearer {token}
+
+Response:
+{
+  "success": true,
+  "data": {
+    "id": 1,
+    "firstName": "John",
+    "lastName": "Doe",
+    "email": "john.doe@company.com",
+    "phone": "+1 (555) 123-4567",
+    "department": "Engineering",
+    "role": "Senior Developer",
+    "status": "active",
+    "joinDate": "2022-01-15",
+    "location": "San Francisco, CA",
+    "manager": "Jane Smith",
+    "bio": "Experienced software developer with 5+ years in full-stack development.",
+    "avatarUrl": "https://example.com/avatars/john_doe.jpg",
+    "assignedSurveys": [
+      {
+        "id": 1,
+        "title": "Employee Satisfaction Q4 2023",
+        "status": "completed",
+        "completedDate": "2023-12-10"
+      }
+    ],
+    "assignedEvents": [
+      {
+        "id": 1,
+        "title": "Team Building Workshop",
+        "date": "2023-12-15",
+        "status": "attending"
+      }
+    ],
+    "assignedJobs": [
+      {
+        "id": 1,
+        "title": "Frontend Developer",
+        "department": "Engineering",
+        "status": "interviewing",
+        "appliedDate": "2023-11-20"
+      }
+    ],
+    "createdAt": "2022-01-15T00:00:00Z",
+    "updatedAt": "2023-11-15T00:00:00Z"
+  }
+}
+
+2.3 CREATE EMPLOYEE
+POST /api/employees
+Headers: Authorization: Bearer {token}
+
+Request:
+{
+  "firstName": "John",
+  "lastName": "Doe",
+  "email": "john.doe@company.com",
+  "phone": "+1 (555) 123-4567",
+  "department": "Engineering",
+  "role": "Senior Developer",
+  "status": "active",
+  "joinDate": "2022-01-15",
+  "location": "San Francisco, CA",
+  "manager": "Jane Smith",
+  "bio": "Experienced software developer with 5+ years in full-stack development."
+}
+
+Response:
+{
+  "success": true,
+  "data": {
+    "id": 1,
+    "firstName": "John",
+    "lastName": "Doe",
+    "email": "john.doe@company.com",
+    "status": "active",
+    "createdAt": "2022-01-15T00:00:00Z"
+  }
+}
+
+2.4 UPDATE EMPLOYEE
+PUT /api/employees/:id
+Headers: Authorization: Bearer {token}
+
+Request: Same as create employee
+
+Response:
+{
+  "success": true,
+  "data": {
+    "id": 1,
+    "firstName": "John",
+    "lastName": "Doe",
+    "updatedAt": "2023-11-15T00:00:00Z"
+  }
+}
+
+2.5 DELETE EMPLOYEE
+DELETE /api/employees/:id
+Headers: Authorization: Bearer {token}
+
+Response:
+{
+  "success": true,
+  "message": "Employee deleted successfully"
+}
+
+2.6 GET EMPLOYEE ASSIGNMENTS
+GET /api/employees/:id/assignments?type=survey&status=assigned
+Headers: Authorization: Bearer {token}
+
+Query Parameters:
+- type: Filter by assignment type (survey, event, job)
+- status: Filter by assignment status
+
+Response:
+{
+  "success": true,
+  "data": [
+    {
+      "id": 1,
+      "assignmentType": "survey",
+      "assignmentId": 1,
+      "title": "Employee Satisfaction Q4 2023",
+      "status": "completed",
+      "assignedAt": "2023-11-01T00:00:00Z",
+      "completedAt": "2023-12-10T00:00:00Z"
+    }
+  ]
+}
+
+2.7 ASSIGN TO EMPLOYEE
+POST /api/employees/:id/assign
+Headers: Authorization: Bearer {token}
+
+Request:
+{
+  "assignmentType": "survey",
+  "assignmentId": 1,
+  "notes": "Please complete this survey by end of month"
+}
+
+Response:
+{
+  "success": true,
+  "data": {
+    "id": 1,
+    "assignmentType": "survey",
+    "assignmentId": 1,
+    "assignedAt": "2023-11-15T00:00:00Z"
+  }
+}
+
+2.8 REMOVE ASSIGNMENT
+DELETE /api/employees/:id/assignments/:assignmentId
+Headers: Authorization: Bearer {token}
+
+Response:
+{
+  "success": true,
+  "message": "Assignment removed successfully"
+}
+
+2.9 GET DEPARTMENTS
+GET /api/departments
+Headers: Authorization: Bearer {token}
+
+Response:
+{
+  "success": true,
+  "data": [
+    "Engineering",
+    "HR",
+    "Marketing",
+    "Sales",
+    "Finance",
+    "Design",
+    "Operations",
+    "Customer Support"
+  ]
+}
+
+2.10 GET ROLES
+GET /api/roles?department=Engineering
+Headers: Authorization: Bearer {token}
+
+Query Parameters:
+- department: Filter roles by department
+
+Response:
+{
+  "success": true,
+  "data": [
+    "Software Engineer",
+    "Senior Developer",
+    "Engineering Manager",
+    "Product Manager"
+  ]
+}
+
+2.11 UPLOAD EMPLOYEE AVATAR
+POST /api/employees/:id/avatar
+Headers: Authorization: Bearer {token}
+Content-Type: multipart/form-data
+
+Request: Form data with file field
+
+Response:
+{
+  "success": true,
+  "data": {
+    "avatarUrl": "https://example.com/uploads/avatar_123.jpg",
+    "filename": "avatar_123.jpg",
+    "size": 1024000,
+    "type": "image/jpeg"
+  }
+}
+
+================================================================================
+3. NODE.JS IMPLEMENTATION
+================================================================================
+
+3.1 Employee Model (models/Employee.js)
+const { DataTypes } = require('sequelize');
+const sequelize = require('../config/database');
+
+const Employee = sequelize.define('Employee', {
+  id: {
+    type: DataTypes.INTEGER,
+    primaryKey: true,
+    autoIncrement: true
+  },
+  firstName: {
+    type: DataTypes.STRING(100),
+    allowNull: false
+  },
+  lastName: {
+    type: DataTypes.STRING(100),
+    allowNull: false
+  },
+  email: {
+    type: DataTypes.STRING(255),
+    allowNull: false,
+    unique: true
+  },
+  phone: DataTypes.STRING(50),
+  department: {
+    type: DataTypes.STRING(100),
+    allowNull: false
+  },
+  role: {
+    type: DataTypes.STRING(100),
+    allowNull: false
+  },
+  status: {
+    type: DataTypes.ENUM('active', 'inactive', 'on_leave'),
+    defaultValue: 'active'
+  },
+  joinDate: {
+    type: DataTypes.DATEONLY,
+    allowNull: false
+  },
+  location: DataTypes.STRING(255),
+  manager: DataTypes.STRING(255),
+  bio: DataTypes.TEXT,
+  avatarUrl: DataTypes.TEXT
+}, {
+  tableName: 'employees',
+  timestamps: true
+});
+
+module.exports = Employee;
+
+3.2 Employee Routes (routes/employees.js)
+const express = require('express');
+const { Employee, EmployeeAssignment } = require('../models');
+const { Op } = require('sequelize');
+const router = express.Router();
+
+// GET /api/employees - Get all employees with filtering
+router.get('/', async (req, res) => {
+  try {
+    const { 
+      page = 1, 
+      limit = 10, 
+      department, 
+      role, 
+      status, 
+      search 
+    } = req.query;
+    
+    const offset = (page - 1) * limit;
+    const whereClause = {};
+
+    // Apply filters
+    if (department) whereClause.department = department;
+    if (role) whereClause.role = role;
+    if (status) whereClause.status = status;
+    
+    if (search) {
+      whereClause[Op.or] = [
+        { firstName: { [Op.iLike]: `%${search}%` } },
+        { lastName: { [Op.iLike]: `%${search}%` } },
+        { email: { [Op.iLike]: `%${search}%` } }
+      ];
+    }
+
+    const { count, rows: employees } = await Employee.findAndCountAll({
+      where: whereClause,
+      limit: parseInt(limit),
+      offset: parseInt(offset),
+      order: [['createdAt', 'DESC']]
+    });
+
+    // Get assignment counts for each employee
+    const employeesWithCounts = await Promise.all(
+      employees.map(async (employee) => {
+        const surveyCount = await EmployeeAssignment.count({
+          where: { 
+            employeeId: employee.id, 
+            assignmentType: 'survey' 
+          }
+        });
+        
+        const eventCount = await EmployeeAssignment.count({
+          where: { 
+            employeeId: employee.id, 
+            assignmentType: 'event' 
+          }
+        });
+        
+        const jobCount = await EmployeeAssignment.count({
+          where: { 
+            employeeId: employee.id, 
+            assignmentType: 'job' 
+          }
+        });
+
+        return {
+          id: employee.id,
+          firstName: employee.firstName,
+          lastName: employee.lastName,
+          email: employee.email,
+          phone: employee.phone,
+          department: employee.department,
+          role: employee.role,
+          status: employee.status,
+          joinDate: employee.joinDate,
+          location: employee.location,
+          manager: employee.manager,
+          avatarUrl: employee.avatarUrl,
+          assignedSurveys: surveyCount,
+          assignedEvents: eventCount,
+          assignedJobs: jobCount,
+          createdAt: employee.createdAt,
+          updatedAt: employee.updatedAt
+        };
+      })
+    );
+
+    res.json({
+      success: true,
+      data: employeesWithCounts,
+      pagination: {
+        page: parseInt(page),
+        limit: parseInt(limit),
+        total: count,
+        totalPages: Math.ceil(count / limit)
+      }
+    });
+  } catch (error) {
+    res.status(500).json({
+      success: false,
+      error: {
+        code: 'INTERNAL_ERROR',
+        message: 'Failed to fetch employees',
+        details: error.message
+      }
+    });
+  }
+});
+
+// GET /api/employees/:id - Get employee by ID with assignments
+router.get('/:id', async (req, res) => {
+  try {
+    const { id } = req.params;
+
+    const employee = await Employee.findByPk(id);
+    if (!employee) {
+      return res.status(404).json({
+        success: false,
+        error: {
+          code: 'NOT_FOUND',
+          message: 'Employee not found'
+        }
+      });
+    }
+
+    // Get assignments
+    const assignments = await EmployeeAssignment.findAll({
+      where: { employeeId: id },
+      include: [
+        {
+          model: Survey,
+          as: 'Survey',
+          attributes: ['id', 'title', 'status']
+        },
+        {
+          model: Event,
+          as: 'Event',
+          attributes: ['id', 'title', 'date']
+        },
+        {
+          model: Job,
+          as: 'Job',
+          attributes: ['id', 'title', 'department', 'status']
+        }
+      ]
+    });
+
+    // Organize assignments by type
+    const assignedSurveys = assignments
+      .filter(a => a.assignmentType === 'survey')
+      .map(a => ({
+        id: a.Survey.id,
+        title: a.Survey.title,
+        status: a.status,
+        assignedAt: a.assignedAt
+      }));
+
+    const assignedEvents = assignments
+      .filter(a => a.assignmentType === 'event')
+      .map(a => ({
+        id: a.Event.id,
+        title: a.Event.title,
+        date: a.Event.date,
+        status: a.status,
+        assignedAt: a.assignedAt
+      }));
+
+    const assignedJobs = assignments
+      .filter(a => a.assignmentType === 'job')
+      .map(a => ({
+        id: a.Job.id,
+        title: a.Job.title,
+        department: a.Job.department,
+        status: a.status,
+        assignedAt: a.assignedAt
+      }));
+
+    res.json({
+      success: true,
+      data: {
+        id: employee.id,
+        firstName: employee.firstName,
+        lastName: employee.lastName,
+        email: employee.email,
+        phone: employee.phone,
+        department: employee.department,
+        role: employee.role,
+        status: employee.status,
+        joinDate: employee.joinDate,
+        location: employee.location,
+        manager: employee.manager,
+        bio: employee.bio,
+        avatarUrl: employee.avatarUrl,
+        assignedSurveys,
+        assignedEvents,
+        assignedJobs,
+        createdAt: employee.createdAt,
+        updatedAt: employee.updatedAt
+      }
+    });
+  } catch (error) {
+    res.status(500).json({
+      success: false,
+      error: {
+        code: 'INTERNAL_ERROR',
+        message: 'Failed to fetch employee',
+        details: error.message
+      }
+    });
+  }
+});
+
+// POST /api/employees - Create new employee
+router.post('/', async (req, res) => {
+  try {
+    const {
+      firstName,
+      lastName,
+      email,
+      phone,
+      department,
+      role,
+      status,
+      joinDate,
+      location,
+      manager,
+      bio
+    } = req.body;
+
+    // Validate required fields
+    if (!firstName || !lastName || !email || !department || !role || !joinDate) {
+      return res.status(400).json({
+        success: false,
+        error: {
+          code: 'VALIDATION_ERROR',
+          message: 'Required fields are missing',
+          details: [
+            { field: 'firstName', message: 'First name is required' },
+            { field: 'lastName', message: 'Last name is required' },
+            { field: 'email', message: 'Email is required' },
+            { field: 'department', message: 'Department is required' },
+            { field: 'role', message: 'Role is required' },
+            { field: 'joinDate', message: 'Join date is required' }
+          ]
+        }
+      });
+    }
+
+    // Check if email already exists
+    const existingEmployee = await Employee.findOne({ where: { email } });
+    if (existingEmployee) {
+      return res.status(400).json({
+        success: false,
+        error: {
+          code: 'VALIDATION_ERROR',
+          message: 'Email already exists',
+          details: [
+            { field: 'email', message: 'An employee with this email already exists' }
+          ]
+        }
+      });
+    }
+
+    const employee = await Employee.create({
+      firstName,
+      lastName,
+      email,
+      phone,
+      department,
+      role,
+      status: status || 'active',
+      joinDate: new Date(joinDate),
+      location,
+      manager,
+      bio
+    });
+
+    res.status(201).json({
+      success: true,
+      data: {
+        id: employee.id,
+        firstName: employee.firstName,
+        lastName: employee.lastName,
+        email: employee.email,
+        status: employee.status,
+        createdAt: employee.createdAt
+      }
+    });
+  } catch (error) {
+    res.status(500).json({
+      success: false,
+      error: {
+        code: 'INTERNAL_ERROR',
+        message: 'Failed to create employee',
+        details: error.message
+      }
+    });
+  }
+});
+
+// PUT /api/employees/:id - Update employee
+router.put('/:id', async (req, res) => {
+  try {
+    const { id } = req.params;
+    const updateData = req.body;
+
+    const employee = await Employee.findByPk(id);
+    if (!employee) {
+      return res.status(404).json({
+        success: false,
+        error: {
+          code: 'NOT_FOUND',
+          message: 'Employee not found'
+        }
+      });
+    }
+
+    // Check if email is being changed and if it already exists
+    if (updateData.email && updateData.email !== employee.email) {
+      const existingEmployee = await Employee.findOne({ 
+        where: { email: updateData.email } 
+      });
+      if (existingEmployee) {
+        return res.status(400).json({
+          success: false,
+          error: {
+            code: 'VALIDATION_ERROR',
+            message: 'Email already exists',
+            details: [
+              { field: 'email', message: 'An employee with this email already exists' }
+            ]
+          }
+        });
+      }
+    }
+
+    // Convert joinDate to Date object if provided
+    if (updateData.joinDate) {
+      updateData.joinDate = new Date(updateData.joinDate);
+    }
+
+    await employee.update(updateData);
+
+    res.json({
+      success: true,
+      data: {
+        id: employee.id,
+        firstName: employee.firstName,
+        lastName: employee.lastName,
+        email: employee.email,
+        updatedAt: employee.updatedAt
+      }
+    });
+  } catch (error) {
+    res.status(500).json({
+      success: false,
+      error: {
+        code: 'INTERNAL_ERROR',
+        message: 'Failed to update employee',
+        details: error.message
+      }
+    });
+  }
+});
+
+// DELETE /api/employees/:id - Delete employee
+router.delete('/:id', async (req, res) => {
+  try {
+    const { id } = req.params;
+
+    const employee = await Employee.findByPk(id);
+    if (!employee) {
+      return res.status(404).json({
+        success: false,
+        error: {
+          code: 'NOT_FOUND',
+          message: 'Employee not found'
+        }
+      });
+    }
+
+    await employee.destroy();
+
+    res.json({
+      success: true,
+      message: 'Employee deleted successfully'
+    });
+  } catch (error) {
+    res.status(500).json({
+      success: false,
+      error: {
+        code: 'INTERNAL_ERROR',
+        message: 'Failed to delete employee',
+        details: error.message
+      }
+    });
+  }
+});
+
+module.exports = router;
+
+================================================================================
+4. FRONTEND INTEGRATION
+================================================================================
+
+4.1 Employee Service (src/services/employeeService.js)
+import api from './api';
+
+export const employeeService = {
+  // Get all employees
+  getEmployees: (params = {}) => {
+    return api.get('/employees', { params });
+  },
+
+  // Get employee by ID
+  getEmployee: (id) => {
+    return api.get(`/employees/${id}`);
+  },
+
+  // Create employee
+  createEmployee: (data) => {
+    return api.post('/employees', data);
+  },
+
+  // Update employee
+  updateEmployee: (id, data) => {
+    return api.put(`/employees/${id}`, data);
+  },
+
+  // Delete employee
+  deleteEmployee: (id) => {
+    return api.delete(`/employees/${id}`);
+  },
+
+  // Get employee assignments
+  getEmployeeAssignments: (id, params = {}) => {
+    return api.get(`/employees/${id}/assignments`, { params });
+  },
+
+  // Assign to employee
+  assignToEmployee: (id, data) => {
+    return api.post(`/employees/${id}/assign`, data);
+  },
+
+  // Remove assignment
+  removeAssignment: (employeeId, assignmentId) => {
+    return api.delete(`/employees/${employeeId}/assignments/${assignmentId}`);
+  },
+
+  // Get departments
+  getDepartments: () => {
+    return api.get('/departments');
+  },
+
+  // Get roles
+  getRoles: (department) => {
+    return api.get('/roles', { params: { department } });
+  },
+
+  // Upload avatar
+  uploadAvatar: (id, file) => {
+    const formData = new FormData();
+    formData.append('file', file);
+    return api.post(`/employees/${id}/avatar`, formData, {
+      headers: {
+        'Content-Type': 'multipart/form-data'
+      }
+    });
+  }
+};
+
+4.2 Updated EmployeeList.js with API Integration
+import { employeeService } from '../services/employeeService';
+import { useState, useEffect } from 'react';
+
+const EmployeeList = () => {
+  const [employees, setEmployees] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState(null);
+  const [filters, setFilters] = useState({
+    page: 1,
+    limit: 10,
+    department: 'all',
+    role: 'all',
+    status: 'all',
+    search: ''
+  });
+
+  useEffect(() => {
+    fetchEmployees();
+  }, [filters]);
+
+  const fetchEmployees = async () => {
+    try {
+      setLoading(true);
+      const params = { ...filters };
+      
+      // Remove 'all' values from params
+      Object.keys(params).forEach(key => {
+        if (params[key] === 'all') {
+          delete params[key];
+        }
+      });
+
+      const response = await employeeService.getEmployees(params);
+      setEmployees(response.data.data);
+    } catch (error) {
+      setError('Failed to fetch employees');
+      console.error('Error fetching employees:', error);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleDeleteEmployee = async (employeeId) => {
+    if (window.confirm('Are you sure you want to delete this employee? This action cannot be undone.')) {
+      try {
+        await employeeService.deleteEmployee(employeeId);
+        setEmployees(employees.filter(emp => emp.id !== employeeId));
+        alert('Employee deleted successfully!');
+      } catch (error) {
+        alert('Failed to delete employee');
+        console.error('Error deleting employee:', error);
+      }
+    }
+  };
+
+  // Rest of component remains the same...
+};
+
+================================================================================
+5. IMPLEMENTATION STEPS
+================================================================================
+
+1. Database Setup:
+   - Create employees table
+   - Create employee_assignments table
+   - Add indexes for performance
+
+2. Backend Implementation:
+   - Create Employee model
+   - Implement employee routes
+   - Add validation and error handling
+   - Set up file upload for avatars
+
+3. Frontend Integration:
+   - Create employee service
+   - Update components to use API
+   - Add loading states and error handling
+   - Implement search and filtering
+
+4. Testing:
+   - Test all CRUD operations
+   - Test search and filtering
+   - Test assignment functionality
+   - Test file upload
+
+================================================================================
+END OF EMPLOYEE MANAGEMENT API SPECIFICATION
+================================================================================
